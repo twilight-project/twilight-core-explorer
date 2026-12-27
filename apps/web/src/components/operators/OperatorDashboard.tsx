@@ -366,12 +366,13 @@ export function OperatorDashboard({ slotId }: { slotId: string }) {
   const last7Miners = p?.paid7 ?? null;
   const latestEnrolled = [...days].reverse().find((d) => d.feed.avgEnrolled !== null);
 
+  // The per-day rows miss the miners of undated payouts, so without the API count the figure is unknown then.
   const keyMetrics: Array<{ label: string; value: string; hint: string; chip?: ReactNode }> = [
     { label: 'Owed to this slot', value: `${formatNumber(all.entitlement)} TWLT`, hint: 'Reward the chain allotted to this slot across every owed epoch.' },
     { label: 'Kept by operator', value: `${formatNumber(all.kept)} TWLT`, hint: 'Settlement remainder sent to the operator: integer-division residue and any budget not paid to miners (for example when no miner qualified).' },
     { label: 'Share to miners (30d)', value: share30 === null ? '—' : `${share30.toFixed(1)}%`, hint: 'Share of the last 30 days of settled rewards that reached miners.' },
     { label: 'Epochs settled', value: `${formatNumber(all.settledEpochs)} / ${formatNumber(all.epochs)}`, hint: `Owed epochs with a settlement on chain.${undatedEpochs > 0 ? ` Includes ${undatedEpochs} epoch${undatedEpochs === 1 ? '' : 's'} with no close time yet, which appear in no day of the history.` : ''}` },
-    { label: 'Miners ever paid', value: p ? `${p.paidAll}` : formatNumber(all.miners), hint: `Distinct addresses paid by this slot.${p ? ` ${p.paid30} in the last 30 days.` : ''}` },
+    { label: 'Miners ever paid', value: p ? `${p.paidAll}` : undatedPaid > 0 ? '—' : formatNumber(all.miners), hint: `Distinct addresses paid by this slot.${p ? ` ${p.paid30} in the last 30 days.` : ''}` },
     {
       label: 'Miners enrolled now',
       value: p?.enrolled ? `${p.enrolled.enrolled}` : '—',
@@ -387,6 +388,31 @@ export function OperatorDashboard({ slotId }: { slotId: string }) {
   const asOf = lastDay
     ? `as of ${lastDay}${undatedNote ? `, plus ${undatedNote}` : ''}`
     : `from ${undatedNote}`;
+
+  // All time, from payout records: it needs no dated epoch.
+  const topMinersTile = (
+    <Tile
+      tall
+      title="Top miners"
+      value={top[0] ? `${formatNumber(utwltToTwlt(top[0].totalReceived) ?? 0)} TWLT` : '—'}
+      sub="largest earner"
+    >
+      {top.length > 0 ? (
+        <>
+          <EChart option={topTile} height={150} label="TWLT received by the top miners of this slot" />
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-text-muted">
+            {top.slice(0, 3).map((x, i) => (
+              <Link key={x.recipient} href={`/accounts/${x.recipient}`} className="hover:text-text">
+                #{i + 1} {x.recipient.slice(0, 10)}…{x.recipient.slice(-4)}
+              </Link>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-text-muted">No miner has been paid yet.</p>
+      )}
+    </Tile>
+  );
 
   return (
     <section aria-label="Operator dashboard" className="flex flex-col gap-2">
@@ -575,27 +601,7 @@ export function OperatorDashboard({ slotId }: { slotId: string }) {
             <Tile tall title="Total paid to miners" value={formatNumber(all.paid)} sub={undatedPaid > 0 ? `TWLT all time · chart counts dated epochs only, ${formatNumber(undatedPaid)} undated` : 'TWLT all time'}>
               <EChart option={paidTotalTile} height={180} label="TWLT paid to miners, cumulative" />
             </Tile>
-            <Tile
-              tall
-              title="Top miners"
-              value={top[0] ? `${formatNumber(utwltToTwlt(top[0].totalReceived) ?? 0)} TWLT` : '—'}
-              sub="largest earner"
-            >
-              {top.length > 0 ? (
-                <>
-                  <EChart option={topTile} height={150} label="TWLT received by the top miners of this slot" />
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-text-muted">
-                    {top.slice(0, 3).map((x, i) => (
-                      <Link key={x.recipient} href={`/accounts/${x.recipient}`} className="hover:text-text">
-                        #{i + 1} {x.recipient.slice(0, 10)}…{x.recipient.slice(-4)}
-                      </Link>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <p className="text-sm text-text-muted">No miner has been paid yet.</p>
-              )}
-            </Tile>
+            {topMinersTile}
             <Tile
               tall
               title="Enrolled per epoch"
@@ -607,6 +613,8 @@ export function OperatorDashboard({ slotId }: { slotId: string }) {
             </Tile>
           </div>
         </>
+      ) : top.length > 0 ? (
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">{topMinersTile}</div>
       ) : null}
     </section>
   );

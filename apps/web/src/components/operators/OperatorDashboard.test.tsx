@@ -44,6 +44,14 @@ const UNDATED: HistoryUndated = {
 };
 const NO_UNDATED: HistoryUndated = { ...UNDATED, epochs: 0, settledEpochs: 0, entitlement: '0', paid: '0', kept: '0', payouts: 0 };
 
+const PARTICIPANTS = {
+  paidAll: 7,
+  paid30: 0,
+  paid7: 0,
+  enrolled: null,
+  participants: [{ recipient: 'twilight1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq', totalReceived: '250000000' }],
+};
+
 function mockHistory(days: HistoryDay[], undated: HistoryUndated) {
   useOperatorHistory.mockReturnValue({ isPending: false, isError: false, data: { data: { days, undated } } });
   useOperatorProfile.mockReturnValue({ data: undefined });
@@ -75,5 +83,26 @@ describe('OperatorDashboard', () => {
     expect(screen.getByText(/, plus 2 epochs with no close time yet$/)).toBeInTheDocument();
     expect(screen.getByText(/chart counts dated epochs only, 250 undated/)).toBeInTheDocument();
     expect(screen.queryByText('No dated history yet')).toBeNull();
+  });
+
+  it('shows the miners-ever-paid count as unknown until the participants load when undated epochs were paid', () => {
+    mockHistory([], UNDATED);
+    const { rerender } = render(<OperatorDashboard slotId="3" />);
+    const card = () => screen.getByText('Miners ever paid').parentElement!.parentElement!;
+    expect(card()).toHaveTextContent('—');
+
+    useOperatorParticipants.mockReturnValue({ data: { data: PARTICIPANTS } });
+    rerender(<OperatorDashboard slotId="3" />);
+    expect(card()).toHaveTextContent('7');
+    expect(card()).not.toHaveTextContent('—');
+  });
+
+  it('shows the top miners when every owed epoch is still undated', () => {
+    mockHistory([], UNDATED);
+    useOperatorParticipants.mockReturnValue({ data: { data: PARTICIPANTS } });
+    render(<OperatorDashboard slotId="3" />);
+    expect(screen.getByText('Top miners')).toBeInTheDocument();
+    expect(screen.getByText('250 TWLT')).toBeInTheDocument();
+    expect(screen.queryByText('Enrolled per epoch')).toBeNull();
   });
 });
